@@ -1,0 +1,8 @@
+# Graphics card in WSL2 without the NVIDIA container toolkit:
+#   docker compose -f deploy/compose.yml -f deploy/compose.wsl.yml up -d
+services:
+  ollama:
+    devices: ["/dev/dxg"]
+    environment:
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    volumes: ["/usr/lib/wsl:/usr/lib/wsl:ro"]

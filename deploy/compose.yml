@@ -1,0 +1,37 @@
+# Gaia: shared memory of all devices. Only Gaia is reachable
+# from outside; the database and the models are not.
+name: gaia
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: iris-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: iris
+      POSTGRES_DB: iris
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "iris"]
+      interval: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:0.40.24
+    container_name: iris-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    volumes: ["models:/root/.ollama"]
+
+  gaia:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    container_name: gaia
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgresql://iris:${DB_PASSWORD:?}@db/iris
+      OLLAMA_URL: http://ollama:11434
+    ports: ["8700:8700"]
+
+volumes: { db: {}, models: {} }
