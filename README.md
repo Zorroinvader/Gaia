@@ -1,47 +1,50 @@
 # Gaia
 
-Eine lokale RAG-Pipeline, die KI-Assistenten als gemeinsames Gedächtnis dient. Notizen und Entscheidungen aus früheren Sitzungen liegen in PostgreSQL, die Modelle laufen lokal über Ollama.
+A local RAG pipeline that gives AI assistants a shared memory. Notes and decisions from earlier sessions are stored in PostgreSQL and found again through hybrid search. All models run locally with Ollama.
 
-## Wie eine Frage beantwortet wird
+## How a question is answered
 
+```mermaid
+flowchart TD
+    Q[Question] --> E["Embedding<br/>embeddinggemma"]
+    Q --> W["Rare words"]
+    E --> V["Similar entries<br/>pgvector"]
+    W --> T["German full-text search<br/>tsvector"]
+    V --> F["Reciprocal Rank Fusion<br/>12 candidates"]
+    T --> F
+    F --> L["Local LLM picks at most 5<br/>qwen3.5:4b"]
+    L --> A["Full entries go to the assistant"]
 ```
-Frage
- ├─ Embedding (embeddinggemma) ──► ähnliche Einträge, pgvector ──┐
- └─ seltene Wörter ──► deutsche Volltextsuche, tsvector ─────────┤
-                                                                 ▼
-                                             Reciprocal Rank Fusion, 12 Kandidaten
-                                                                 ▼
-                                       lokales LLM (qwen3.5:4b) wählt höchstens 5 aus
-                                                                 ▼
-                                              ganze Einträge an den Assistenten
-```
 
-- **Hybrid Search:** Embeddings finden Gemeintes, die Volltextsuche findet Namen und Fachbegriffe, die Vektoren verwischen. Häufige Wörter zählen nicht.
-- **Auswahl durch ein LLM:** Hilft keiner der Kandidaten, kommt nichts zurück. Antwortet das Modell zu spät, liefert Gaia die drei besten Treffer und kennzeichnet sie als ungeprüft.
-- **Die Antwort selbst** schreibt der Assistent, der gefragt hat. Gaia liefert nur den Kontext.
+- **Hybrid search:** Embeddings find what is meant. Full-text search finds names and technical terms that vectors blur. Common words do not count.
+- **Selection by an LLM:** If none of the candidates helps, nothing is returned. If the model is too slow, Gaia returns the three best matches and marks them as unchecked.
+- **The answer** is written by the assistant that asked. Gaia only provides the context.
 
-## Was gegen Halluzinationen hilft
+## Guarding against hallucinations
 
-- Das LLM antwortet in einem festen JSON-Schema. Regeln prüfen danach, ob ein Fund wirklich im Originaltext steht.
-- Ein neues Muster über den Nutzer braucht Belege aus mindestens 3 Einträgen an 2 verschiedenen Tagen, und es zählt erst nach einer Freigabe durch den Menschen.
-- Das Erkennen solcher Muster macht bewusst kein lokales Modell. Im Versuch haben kleine Modelle Beispiele aus der Anweisung wiederholt oder Unzusammenhängendes verbunden.
-- Ein Laufprotokoll hält fest, was Gaia von selbst getan hat, mit welchem Modell und warum etwas weggelassen wurde. Es enthält keine Inhalte.
+- The LLM answers in a fixed JSON schema. Rules then check whether a finding really appears in the source text.
+- A new pattern about the user needs evidence from at least 3 entries on 2 different days, and it only counts after a human has approved it.
+- Finding such patterns is deliberately not left to a small local model. In tests, small models repeated examples from the prompt or connected unrelated things.
+- A run log records what Gaia did on its own, with which model, and why something was left out. It contains no content.
 
-## Private Einträge
+## Privacy
 
-Geräte arbeiten mit einer eigenen Datenbankrolle. Row Level Security blendet private Einträge schon in PostgreSQL aus, nicht erst im Programm. Tokens liegen nur als Hash in der Datenbank, und jede Änderung bleibt als Version erhalten.
+Devices use their own database role. Row-level security hides private entries inside PostgreSQL, not just in the application. Tokens are stored only as hashes, and every change is kept as a version.
 
-## Starten
+## Getting started
+
+Requires [Docker](https://www.docker.com).
 
 ```bash
-cp .env.example deploy/.env      # DB_PASSWORD setzen
+git clone https://github.com/Zorroinvader/Gaia.git && cd Gaia
+cp .env.example deploy/.env      # set DB_PASSWORD
 docker compose -f deploy/compose.yml up -d --build
 docker exec iris-ollama ollama pull embeddinggemma:300m
 docker exec iris-ollama ollama pull qwen3.5:4b
-docker exec gaia python -m src.gaia.app add-device laptop   # zeigt den Token einmal an
+docker exec gaia python -m src.gaia.app add-device laptop   # prints the token once
 ```
 
-Gaia gehört in ein privates Netz, etwa Tailscale, und nicht offen ins Internet. Unter WSL2 mit NVIDIA-Karte kommt `-f deploy/compose.wsl.yml` dazu.
+Run Gaia in a private network such as Tailscale, never openly on the internet. On WSL2 with an NVIDIA card, add `-f deploy/compose.wsl.yml`.
 
 ## Tests
 
@@ -49,17 +52,23 @@ Gaia gehört in ein privates Netz, etwa Tailscale, und nicht offen ins Internet.
 uv run pytest
 ```
 
-Sie prüfen Fusion, Zerlegung und die Regeln, ohne Datenbank und ohne Modelle.
+The tests cover rank fusion, chunking and the checking rules. They need neither a database nor models.
 
-## Aufbau
+## Project structure
 
-| Datei | Aufgabe |
+| File | Purpose |
 |---|---|
-| `src/gaia/app.py` | HTTP-Schnittstelle, Abgleich der Geräte, Suche, Index |
-| `src/gaia/patterns.py` | Muster erkennen, belegen und freigeben |
-| `src/gaia/propose.py` | offene Punkte aus Notizen filtern und gruppieren |
-| `src/gaia/runs.py` | Laufprotokoll |
-| `src/gaia/calendar.py`, `history.py` | Kalender und Verlauf |
-| `src/gaia/schema.sql` | Tabellen, Index, Row Level Security |
+| `src/gaia/app.py` | HTTP API, device sync, search and indexing |
+| `src/gaia/patterns.py` | Find, support and approve patterns |
+| `src/gaia/propose.py` | Filter and group open items from notes |
+| `src/gaia/runs.py` | Run log |
+| `src/gaia/calendar.py`, `history.py` | Calendar and history |
+| `src/gaia/schema.sql` | Tables, indexes and row-level security |
 
-Dies ist ein Auszug aus einem privaten Projekt. Der Client (IRIS), der Claude Code und andere Assistenten anbindet, liegt nicht hier. Kommentare im Code verweisen teilweise darauf.
+## Status
+
+Gaia is an excerpt from a private project. The client that connects Claude Code and other assistants (IRIS) is not included, and some code comments refer to it. Prompts and filter rules are written for German notes.
+
+## License
+
+No license has been chosen yet. You are welcome to read the code; please ask before reusing it.
