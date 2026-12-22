@@ -2,7 +2,7 @@
 
 A local RAG pipeline that gives AI assistants a shared memory. Notes and decisions from earlier sessions are stored in PostgreSQL and found again through hybrid search. All models run locally with Ollama.
 
-Gaia is the backend of a system with three parts. IRIS connects AI assistants to it through MCP, and [Theia](https://github.com/Zorroinvader/Theia-Launcher) is the interface on Mac and iPhone.
+Gaia is the backend of a system with three parts. [IRIS](https://github.com/Zorroinvader/IRIS) connects AI assistants to it through MCP, and [Theia](https://github.com/Zorroinvader/Theia-Launcher) is the interface on Mac and iPhone.
 
 ## Architecture
 
@@ -100,7 +100,7 @@ The tests cover rank fusion, chunking and the checking rules. They need neither 
 
 ## Status
 
-Gaia is an excerpt from a private project. The client that connects Claude Code and other assistants (IRIS) is not included, and some code comments refer to it. Prompts and filter rules are written for German notes.
+Gaia runs on my home server. Prompts and filter rules are written for German notes.
 
 ## License
 
