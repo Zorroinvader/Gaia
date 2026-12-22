@@ -2,6 +2,39 @@
 
 A local RAG pipeline that gives AI assistants a shared memory. Notes and decisions from earlier sessions are stored in PostgreSQL and found again through hybrid search. All models run locally with Ollama.
 
+Gaia is the backend of a system with three parts. IRIS connects AI assistants to it through MCP, and [Theia](https://github.com/Zorroinvader/Theia-Launcher) is the interface on Mac and iPhone.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    IRIS["IRIS<br/>MCP server on every device"]
+    THEIA["Theia<br/>launcher, inbox, planner"]
+
+    subgraph server["Gaia on a home server, Docker Compose"]
+        API["HTTP API, Starlette<br/>one token per device"]
+        SEARCH["Hybrid search<br/>vectors, full text, rank fusion"]
+        subgraph jobs["Background jobs"]
+            INDEX["Index<br/>split and embed entries"]
+            PROPOSE["Proposals<br/>find and group open items"]
+            LEARN["Patterns<br/>collect and check evidence"]
+        end
+        DB[("PostgreSQL + pgvector<br/>entries, versions, index, run log<br/>row-level security")]
+        OLLAMA["Ollama<br/>embeddinggemma, qwen3.5:4b"]
+    end
+
+    IRIS <-->|"sync, search, history, learning"| API
+    THEIA <-->|"inbox, planner, calendar"| API
+    API --> SEARCH
+    API --> DB
+    SEARCH --> DB
+    SEARCH --> OLLAMA
+    INDEX & PROPOSE --> OLLAMA
+    INDEX & PROPOSE & LEARN --> DB
+```
+
+The search only sees what the asking device may see. The local models never decide alone: rules check their output, and the user approves suggestions in Theia.
+
 ## How a question is answered
 
 ```mermaid
